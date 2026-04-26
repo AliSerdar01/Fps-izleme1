@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PerfMon">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<title>PerfMon</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;700;900&display=swap');
+
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+  :root {
+    --bg: rgba(0,0,0,0.92);
+    --green: #00ff88;
+    --warn: #ffaa00;
+    --danger: #ff3344;
+    --blue: #00cfff;
+    --dim: rgba(255,255,255,0.12);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    touch-action: none;
+  }
+
+  /* ── COMPACT BAR (default view) ── */
+  #bar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 36px;
+    background: var(--bg);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    gap: 14px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    z-index: 9999;
+    user-select: none;
+  }
+
+  .bar-item {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .bar-label {
+    font-size: 9px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: rgba(255,255,255,0.35);
+    text-transform: uppercase;
+  }
+
+  .bar-val {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1;
+    transition: color 0.3s;
+  }
+
+  .bar-unit {
+    font-size: 9px;
+    color: rgba(255,255,255,0.3);
+  }
+
+  .divider {
+    width: 1px;
+    height: 20px;
+    background: var(--dim);
+    flex-shrink: 0;
+  }
+
+  /* Alert dot */
+  .alert-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--danger);
+    box-shadow: 0 0 8px var(--danger);
+    flex-shrink: 0;
+    display: none;
+    animation: blink 0.6s infinite;
+  }
+  .alert-dot.on { display: block; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  /* Expand button */
+  #expandBtn {
+    margin-left: auto;
+    width: 26px; height: 26px;
+    border: 1px solid var(--dim);
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(255,255,255,0.4);
+    font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  #expandBtn:active { border-color: var(--blue); color: var(--blue); }
+
+  /* ── FULL PANEL ── */
+  #panel {
+    position: fixed;
+    top: 36px; left: 0; right: 0; bottom: 0;
+    background: #0a0a0a;
+    overflow-y: auto;
+    padding: 12px;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 9998;
+  }
+  #panel.open { display: flex; }
+
+  /* FPS big display */
+  .fps-hero {
+    background: #111;
+    border: 1px solid #1e1e1e;
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .fps-big {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 72px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -2px;
+    transition: color 0.3s;
+  }
+
+  .fps-right { flex:1; }
+
+  .fps-mini-chart {
+    height: 40px;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    margin-bottom: 6px;
+  }
+
+  .fps-mini-bar {
+    flex: 1;
+    border-radius: 1px;
+    opacity: 0.5;
+    transition: height 0.2s;
+  }
+  .fps-mini-bar.last { opacity: 1; }
+
+  .fps-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: rgba(255,255,255,0.3);
+  }
+  .fps-row span { color: rgba(255,255,255,0.7); }
+
+  /* Temp row */
+  .temp-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .temp-tile {
+    background: #111;
+    border: 1px solid #1e1e1e;
+    border-radius: 10px;
+    padding: 10px 8px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .temp-tile.warn { border-color: rgba(255,170,0,0.4); }
+  .temp-tile.danger { border-color: rgba(255,51,68,0.5); }
+
+  .temp-tile::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 3px;
+    border-radius: 0 0 10px 10px;
+    transition: background 0.3s, width 0.8s;
+  }
+  .temp-tile.normal::after { background: var(--green); }
+  .temp-tile.warn::after { background: var(--warn); }
+  .temp-tile.danger::after { background: var(--danger); animation: blink 0.5s infinite; }
+
+  .tile-icon { font-size: 14px; margin-bottom: 3px; }
+  .tile-name { font-size: 8px; letter-spacing: 1.5px; color: rgba(255,255,255,0.3); margin-bottom: 4px; font-family:'Barlow Condensed',sans-serif; font-weight:700; }
+  .tile-val { font-size: 22px; font-family:'Barlow Condensed',sans-serif; font-weight:900; line-height:1; transition: color 0.3s; }
+  .tile-unit { font-size: 9px; color: rgba(255,255,255,0.3); }
+
+  /* Load bars */
+  .load-card {
+    background: #111;
+    border: 1px solid #1e1e1e;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .load-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .load-name {
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: rgba(255,255,255,0.35);
+    width: 32px;
+    font-family: 'Barlow Condensed', sans-serif;
+    font-weight: 700;
+  }
+
+  .load-track {
+    flex: 1;
+    height: 5px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .load-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.8s ease;
+  }
+
+  .load-pct {
+    font-size: 11px;
+    width: 32px;
+    text-align: right;
+    color: rgba(255,255,255,0.6);
+  }
+
+  /* Alert bar */
+  #alertBar {
+    background: rgba(255,51,68,0.12);
+    border: 1px solid rgba(255,51,68,0.3);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 11px;
+    color: var(--danger);
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+  #alertBar.on { display: flex; }
+
+  /* Install tip */
+  .install-tip {
+    background: rgba(0,207,255,0.06);
+    border: 1px solid rgba(0,207,255,0.15);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 11px;
+    color: rgba(0,207,255,0.7);
+    line-height: 1.7;
+  }
+  .install-tip strong { color: var(--blue); }
+
+  /* Color helpers */
+  .c-green { color: var(--green); }
+  .c-warn  { color: var(--warn); }
+  .c-danger{ color: var(--danger); }
+  .c-blue  { color: var(--blue); }
+
+  /* Scrollbar */
+  #panel::-webkit-scrollbar { width: 3px; }
+  #panel::-webkit-scrollbar-thumb { background: #222; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- COMPACT BAR -->
+<div id="bar">
+  <div class="alert-dot" id="alertDot"></div>
+
+  <div class="bar-item">
+    <span class="bar-label">FPS</span>
+    <span class="bar-val c-green" id="bFps">--</span>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="bar-item">
+    <span class="bar-label">CPU</span>
+    <span class="bar-val c-green" id="bCpu">--</span>
+    <span class="bar-unit">°</span>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="bar-item">
+    <span class="bar-label">GPU</span>
+    <span class="bar-val c-green" id="bGpu">--</span>
+    <span class="bar-unit">°</span>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="bar-item">
+    <span class="bar-label">BAT</span>
+    <span class="bar-val c-green" id="bBat">--</span>
+    <span class="bar-unit">%</span>
+  </div>
+
+  <button id="expandBtn" onclick="togglePanel()">▼</button>
+</div>
+
+<!-- FULL PANEL -->
+<div id="panel">
+
+  <div id="alertBar">
+    <span>⚠</span><span id="alertText">Yüksek sıcaklık!</span>
+  </div>
+
+  <!-- FPS Hero -->
+  <div class="fps-hero">
+    <div>
+      <div style="font-size:10px;letter-spacing:2px;color:rgba(255,255,255,0.3);font-family:'Barlow Condensed',sans-serif;font-weight:700;margin-bottom:2px;">KARE HIZI</div>
+      <div class="fps-big c-green" id="pFps">--</div>
+      <div style="font-size:11px;color:rgba(255,255,255,0.25);margin-top:2px;">fps</div>
+    </div>
+    <div class="fps-right">
+      <div class="fps-mini-chart" id="fpsChart"></div>
+      <div class="fps-row">
+        <span>MIN <span id="fpsMin">--</span></span>
+        <span>AVG <span id="fpsAvg">--</span></span>
+        <span>MAX <span id="fpsMax">--</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Temperatures -->
+  <div class="temp-row">
+    <div class="temp-tile normal" id="tCpuCard">
+      <div class="tile-icon">🔥</div>
+      <div class="tile-name">CPU</div>
+      <div class="tile-val c-green" id="tCpu">--</div>
+      <div class="tile-unit">°C</div>
+    </div>
+    <div class="temp-tile normal" id="tGpuCard">
+      <div class="tile-icon">🎮</div>
+      <div class="tile-name">GPU</div>
+      <div class="tile-val c-green" id="tGpu">--</div>
+      <div class="tile-unit">°C</div>
+    </div>
+    <div class="temp-tile normal" id="tBatCard">
+      <div class="tile-icon">🔋</div>
+      <div class="tile-name">BAT</div>
+      <div class="tile-val c-green" id="tBat">--</div>
+      <div class="tile-unit">°C</div>
+    </div>
+    <div class="temp-tile normal" id="tAmbCard">
+      <div class="tile-icon">🌡</div>
+      <div class="tile-name">AMB</div>
+      <div class="tile-val c-green" id="tAmb">--</div>
+      <div class="tile-unit">°C</div>
+    </div>
+  </div>
+
+  <!-- System load -->
+  <div class="load-card">
+    <div class="load-row">
+      <div class="load-name">CPU</div>
+      <div class="load-track"><div class="load-fill" id="lCpu" style="width:0%;background:var(--blue)"></div></div>
+      <div class="load-pct" id="lCpuV">--%</div>
+    </div>
+    <div class="load-row">
+      <div class="load-name">RAM</div>
+      <div class="load-track"><div class="load-fill" id="lRam" style="width:0%;background:var(--green)"></div></div>
+      <div class="load-pct" id="lRamV">--%</div>
+    </div>
+    <div class="load-row">
+      <div class="load-name">GPU</div>
+      <div class="load-track"><div class="load-fill" id="lGpu" style="width:0%;background:var(--warn)"></div></div>
+      <div class="load-pct" id="lGpuV">--%</div>
+    </div>
+    <div class="load-row">
+      <div class="load-name">BAT</div>
+      <div class="load-track"><div class="load-fill" id="lBat" style="width:0%;background:var(--green)"></div></div>
+      <div class="load-pct" id="lBatV">--%</div>
+    </div>
+  </div>
+
+  <!-- Install tip -->
+  <div class="install-tip">
+    📲 <strong>Ana Ekrana Ekle:</strong><br>
+    <strong>iOS (Safari):</strong> Paylaş → Ana Ekrana Ekle<br>
+    <strong>Android (Chrome):</strong> Menü → Uygulamayı Yükle
+    <br><br>
+    <span style="opacity:0.5;font-size:10px;">⚠ Sıcaklık değerleri simülasyondur — tarayıcılar sensöre erişemez.</span>
+  </div>
+
+</div>
+
+<script>
+// ── Panel toggle ──
+let panelOpen = false;
+function togglePanel() {
+  panelOpen = !panelOpen;
+  document.getElementById('panel').classList.toggle('open', panelOpen);
+  document.getElementById('expandBtn').textContent = panelOpen ? '▲' : '▼';
+}
+
+// ── Real FPS via rAF ──
+let frameCount = 0, lastT = performance.now(), fps = 0;
+const fpsHist = new Array(24).fill(0);
+let fpsMin = 999, fpsMax = 0, fpsSum = 0, fpsCnt = 0;
+
+function rafLoop(now) {
+  frameCount++;
+  if (now - lastT >= 500) {
+    fps = Math.round(frameCount / (now - lastT) * 1000);
+    frameCount = 0; lastT = now;
+    fpsHist.shift(); fpsHist.push(fps);
+    fpsMin = Math.min(fpsMin === 999 ? fps : fpsMin, fps);
+    fpsMax = Math.max(fpsMax, fps);
+    fpsSum += fps; fpsCnt++;
+    renderFPS();
+  }
+  requestAnimationFrame(rafLoop);
+}
+requestAnimationFrame(rafLoop);
+
+function fpsColor(v) {
+  return v >= 55 ? 'var(--green)' : v >= 30 ? 'var(--warn)' : 'var(--danger)';
+}
+
+function renderFPS() {
+  const c = fpsColor(fps);
+  // Bar
+  document.getElementById('bFps').textContent = fps;
+  document.getElementById('bFps').style.color = c;
+  // Panel
+  const pEl = document.getElementById('pFps');
+  pEl.textContent = fps;
+  pEl.style.color = c;
+  document.getElementById('fpsMin').textContent = fpsMin === 999 ? '--' : fpsMin;
+  document.getElementById('fpsMax').textContent = fpsMax || '--';
+  document.getElementById('fpsAvg').textContent = fpsCnt ? Math.round(fpsSum/fpsCnt) : '--';
+  renderFPSChart();
+}
+
+function renderFPSChart() {
+  const el = document.getElementById('fpsChart');
+  const mx = Math.max(...fpsHist, 1);
+  el.innerHTML = '';
+  fpsHist.forEach((v, i) => {
+    const b = document.createElement('div');
+    b.className = 'fps-mini-bar' + (i === fpsHist.length-1 ? ' last' : '');
+    b.style.height = Math.max(4, (v/mx)*100) + '%';
+    b.style.flex = '1';
+    b.style.background = fpsColor(v);
+    el.appendChild(b);
+  });
+}
+
+// ── Simulated telemetry ──
+let s = {
+  cpuTemp:42, gpuTemp:38, batTemp:33, ambTemp:26,
+  cpuLoad:35, ramLoad:52, gpuLoad:28, batLevel:78
+};
+
+function clamp(v,a,b){return Math.min(Math.max(v,a),b)}
+function drift(v,tgt,sp,noise){return v+(tgt-v)*sp+(Math.random()-.5)*noise}
+let tick=0;
+
+function simulate() {
+  tick++;
+  if(tick%8===0){
+    s.cpuLoad = clamp(s.cpuLoad+(Math.random()-.45)*14, 5, 98);
+    s.gpuLoad = clamp(s.gpuLoad+(Math.random()-.45)*12, 5, 95);
+    s.ramLoad = clamp(s.ramLoad+(Math.random()-.5)*4, 28, 92);
+    s.batLevel = clamp(s.batLevel-Math.random()*0.2, 5, 100);
+  }
+  s.cpuTemp = clamp(drift(s.cpuTemp, 28+s.cpuLoad*0.52, 0.08, 1.2), 25, 95);
+  s.gpuTemp = clamp(drift(s.gpuTemp, 25+s.gpuLoad*0.55, 0.07, 1.0), 25, 92);
+  s.batTemp = clamp(drift(s.batTemp, 28+(100-s.batLevel)*0.12+s.cpuLoad*0.05, 0.05, 0.6), 22, 55);
+  s.ambTemp = clamp(drift(s.ambTemp, 25, 0.02, 0.3), 18, 35);
+  updateUI();
+}
+
+function tempCls(v, w, d){ return v>=d?'danger':v>=w?'warn':'normal'; }
+function tempColor(v, w, d){ return v>=d?'var(--danger)':v>=w?'var(--warn)':'var(--green)'; }
+
+function setBarItem(id, val, w, d) {
+  const el = document.getElementById(id);
+  el.textContent = Math.round(val);
+  el.style.color = tempColor(val, w, d);
+}
+
+function setTile(valId, cardId, val, w, d) {
+  const el = document.getElementById(valId);
+  const card = document.getElementById(cardId);
+  const cls = tempCls(val, w, d);
+  el.textContent = Math.round(val);
+  el.style.color = tempColor(val, w, d);
+  card.className = 'temp-tile ' + cls;
+}
+
+function setLoad(fillId, valId, val, color) {
+  const f = document.getElementById(fillId);
+  f.style.width = val+'%';
+  f.style.background = val>80?'var(--danger)':val>60?'var(--warn)':color;
+  document.getElementById(valId).textContent = Math.round(val)+'%';
+}
+
+function updateUI() {
+  // Bar
+  setBarItem('bCpu', s.cpuTemp, 70, 85);
+  setBarItem('bGpu', s.gpuTemp, 75, 88);
+  document.getElementById('bBat').textContent = Math.round(s.batLevel);
+
+  // Panel tiles
+  setTile('tCpu','tCpuCard', s.cpuTemp, 70, 85);
+  setTile('tGpu','tGpuCard', s.gpuTemp, 75, 88);
+  setTile('tBat','tBatCard', s.batTemp, 40, 48);
+  setTile('tAmb','tAmbCard', s.ambTemp, 32, 40);
+
+  // Loads
+  setLoad('lCpu','lCpuV', s.cpuLoad, 'var(--blue)');
+  setLoad('lRam','lRamV', s.ramLoad, 'var(--green)');
+  setLoad('lGpu','lGpuV', s.gpuLoad, 'var(--warn)');
+  setLoad('lBat','lBatV', s.batLevel, 'var(--green)');
+
+  // Alert
+  const hot = s.cpuTemp>=85 || s.gpuTemp>=88 || s.batTemp>=48;
+  document.getElementById('alertDot').classList.toggle('on', hot);
+  document.getElementById('alertBar').classList.toggle('on', hot);
+  if(hot){
+    const t = s.batTemp>=48?'🔋 Batarya aşırı ısınıyor!':s.cpuTemp>=85?'🔥 CPU kritik sıcaklıkta!':'🎮 GPU sıcaklığı yüksek!';
+    document.getElementById('alertText').textContent=t;
+  }
+}
+
+// Battery API
+if('getBattery' in navigator){
+  navigator.getBattery().then(b=>{
+    s.batLevel=b.level*100;
+    b.addEventListener('levelchange',()=>s.batLevel=b.level*100);
+  });
+}
+
+setInterval(simulate, 500);
+simulate();
+renderFPSChart();
+</script>
+</body>
+</html>
