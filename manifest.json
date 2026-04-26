@@ -2,7 +2,7 @@
   "name": "PerfMon - Performans Monitörü",
   "short_name": "PerfMon",
   "description": "FPS ve sıcaklık monitörü",
-  "start_url": "/index.html",
+  "start_url": "/Fps-izleme1/index.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#000000",
